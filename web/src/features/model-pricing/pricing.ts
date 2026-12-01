@@ -41,6 +41,7 @@ export const PRICING_KEYS = [
   'billing_setting.billing_mode',
   'billing_setting.billing_expr',
   'billing_setting.plugin_billing_expr',
+  'billing_setting.price_display_html',
 ] as const
 export type PricingKey = (typeof PRICING_KEYS)[number]
 export type PricingValues = Partial<
@@ -51,7 +52,12 @@ export type PricingValues = Partial<
 > & {
   'billing_setting.plugin_billing_expr'?: Record<string, string>
 }
-export type PricingOptions = Record<PricingKey, string>
+export type PricingOptions = Record<
+  Exclude<PricingKey, 'billing_setting.price_display_html'>,
+  string
+> & {
+  'billing_setting.price_display_html'?: string
+}
 
 export type CacheWriteMode = 'none' | 'standard' | 'claude_ttl'
 
@@ -257,6 +263,13 @@ function applyPricingValues(
 ): PricingOptions {
   return Object.fromEntries(
     PRICING_KEYS.map((key) => {
+      // Imports and batch edits preserve model-specific presentation.
+      if (
+        key === 'billing_setting.price_display_html' &&
+        values[key] === undefined
+      ) {
+        return [key, options[key] ?? '{}']
+      }
       const map = JSON.parse(options[key] ?? '{}') as Record<
         string,
         number | string

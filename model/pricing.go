@@ -26,6 +26,7 @@ type PricingPluginVariant struct {
 }
 
 type Pricing struct {
+	PriceDisplayHTML       string                               `json:"price_display_html,omitempty"`
 	BillingPluginVariants  []PricingPluginVariant               `json:"billing_plugin_variants,omitempty"`
 	ModelName              string                               `json:"model_name"`
 	Description            string                               `json:"description,omitempty"`
@@ -328,6 +329,7 @@ func updatePricing() {
 	pluginGeneration := jsplugin.DefaultRegistry.Generation()
 	for model, groups := range modelGroupsMap {
 		pricing := Pricing{
+			PriceDisplayHTML:       billing_setting.GetPriceDisplayHTML(model),
 			ModelName:              model,
 			EnableGroup:            groups.Items(),
 			SupportedEndpointTypes: modelSupportEndpointTypes[model],

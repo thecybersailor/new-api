@@ -6704,6 +6704,9 @@
     "Local check": "Local check",
     "Responses WebSocket": "Responses WebSocket",
     "Cross-group retry": "Cross-group retry",
-    "Request policy decisions": "Request policy decisions"
+    "Request policy decisions": "Request policy decisions",
+    "Price display (HTML)": "Price display (HTML)",
+    "Price display preview": "Price display preview",
+    "Optional display override for model cards, lists and details. Leave blank for automatic prices. Supports tables and formatted text; scripts and styles are removed. Does not change actual billing. Custom amounts do not adjust automatically with time, groups or display units.": "Optional display override for model cards, lists and details. Leave blank for automatic prices. Supports tables and formatted text; scripts and styles are removed. Does not change actual billing. Custom amounts do not adjust automatically with time, groups or display units."
   }
 }

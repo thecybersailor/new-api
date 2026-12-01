@@ -6704,6 +6704,9 @@
     "Local check": "本地检查",
     "Responses WebSocket": "Responses WebSocket",
     "Cross-group retry": "跨分组重试",
-    "Request policy decisions": "请求策略决策"
+    "Request policy decisions": "请求策略决策",
+    "Price display (HTML)": "积分/价格展示（HTML）",
+    "Price display preview": "积分/价格展示预览",
+    "Optional display override for model cards, lists and details. Leave blank for automatic prices. Supports tables and formatted text; scripts and styles are removed. Does not change actual billing. Custom amounts do not adjust automatically with time, groups or display units.": "可选：替换模型卡片、列表和详情中的价格展示。留空时自动计算价格。支持表格和文字排版，会过滤脚本和样式。此设置不影响实际扣费；自定义金额不会随时段、分组或展示单位自动变化。"
   }
 }

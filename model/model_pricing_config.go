@@ -66,7 +66,7 @@ var ErrModelPricingConflict = errors.New("model pricing changed; reload before s
 var modelPricingOptionKeys = []string{
 	"AudioCompletionRatio", "AudioRatio", "CacheRatio", "CompletionRatio",
 	"CreateCacheRatio", "ImageRatio", "ModelPrice", "ModelRatio",
-	"billing_setting.billing_expr", "billing_setting.billing_mode", billing_setting.PluginBillingExprOption,
+	"billing_setting.billing_expr", "billing_setting.billing_mode", billing_setting.PluginBillingExprOption, billing_setting.PriceDisplayHTMLOption,
 }
 
 var modelPricingMutationMu sync.Mutex
@@ -418,6 +418,13 @@ func validateModelPricing(name string, values, previous PricingValues) error {
 		}
 		if !IsModelPricingOption(key) {
 			return fmt.Errorf("unsupported pricing field: %s", key)
+		}
+		if key == billing_setting.PriceDisplayHTMLOption {
+			html, ok := value.(string)
+			if !ok || len(html) > 64000 {
+				return errors.New("price display HTML must be a string of at most 64000 bytes")
+			}
+			continue
 		}
 		if key == "billing_setting.billing_mode" {
 			if value != "ratio" && value != "tiered_expr" {

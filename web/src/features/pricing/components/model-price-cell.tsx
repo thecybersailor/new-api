@@ -34,6 +34,7 @@ import { isTokenBasedModel } from '../lib/model-helpers'
 import { formatPrice, formatRequestPrice } from '../lib/price'
 import { taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, TokenUnit } from '../types'
+import { PriceDisplayHtml } from './price-display-html'
 
 export type ModelPriceCellOptions = {
   tokenUnit?: TokenUnit
@@ -83,6 +84,9 @@ export function ModelPriceCell(props: {
       currency,
     ]
   )
+  if (props.model.price_display_html?.trim()) {
+    return <PriceDisplayHtml content={props.model.price_display_html} />
+  }
   let metrics: Array<{ label: string; value: string }>
   const providerCaption = dynamic?.providerCount
     ? t('{{count}} providers', { count: dynamic.providerCount })

@@ -307,7 +307,9 @@ it('infers seconds pricing in model details when the usage schema is omitted', (
   expect(screen.getAllByText('Per Second')).toHaveLength(2)
   expect(screen.getAllByText('$0.1195')).toHaveLength(2)
   expect(screen.getAllByText(/^\/\s*s$/)).toHaveLength(2)
-  expect(screen.queryByText('Special billing expression')).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('Special billing expression')
+  ).not.toBeInTheDocument()
   expect(screen.queryByText(/tier\(/)).not.toBeInTheDocument()
 })
 
@@ -634,4 +636,37 @@ it('shows provider count, price range and missing-price status in both list and 
   )
   expect(screen.getByText('0.4 – 0.8/s')).toBeVisible()
   expect(screen.getByText('$0.4 – $0.8')).toBeVisible()
+})
+
+it('replaces all pricing sections in model details with configured HTML', () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+  render(
+    <QueryClientProvider client={client}>
+      <ModelDetailsContent
+        model={{
+          ...model,
+          billing_expr: 'tier("special", p * p)',
+          price_display_html:
+            '<table><caption>积分说明</caption><tbody><tr><td>高峰 10 积分</td></tr></tbody></table>',
+        }}
+        groupRatio={{ default: 1 }}
+        usableGroup={{ default: { desc: '', ratio: 1 } }}
+        endpointMap={{}}
+        autoGroups={[]}
+        priceRate={1}
+        usdExchangeRate={7}
+        tokenUnit='M'
+      />
+    </QueryClientProvider>
+  )
+  expect(screen.getByRole('table', { name: '积分说明' })).toBeVisible()
+  expect(screen.getByText('高峰 10 积分')).toBeVisible()
+  expect(
+    screen.queryByText('Special billing expression')
+  ).not.toBeInTheDocument()
+  expect(screen.queryByText(/p \* p/)).not.toBeInTheDocument()
 })

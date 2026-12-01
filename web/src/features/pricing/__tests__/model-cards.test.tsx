@@ -38,7 +38,9 @@ import {
 import { CachedPriceCell } from '../components/cached-price-cell'
 import { ModelCard } from '../components/model-card'
 import { ModelCardGrid } from '../components/model-card-grid'
+import { ModelPriceCell } from '../components/model-price-cell'
 import type { PricingModel } from '../types'
+import { deepseekFlashExpression } from './fixtures/deepseek-pricing'
 
 function pricingModel(overrides: Partial<PricingModel> = {}): PricingModel {
   return {
@@ -374,7 +376,9 @@ describe('model cards', () => {
     )
     expect(screen.getByText('$0.1195')).toBeVisible()
     expect(screen.getByText(/^\/\s*s$/)).toBeVisible()
-    expect(screen.queryByText('Special billing expression')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Special billing expression')
+    ).not.toBeInTheDocument()
     expect(screen.queryByText(/tier\(/)).not.toBeInTheDocument()
   })
 
@@ -632,4 +636,64 @@ describe('model cards', () => {
     })
     vi.useRealTimers()
   })
+})
+
+it('shows DeepSeek input, output and cache prices in configured credits and switches periods', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-01T11:59:59+08:00'))
+  useSystemConfigStore.getState().setConfig({
+    currency: {
+      ...DEFAULT_CURRENCY_CONFIG,
+      quotaDisplayType: 'CUSTOM',
+      customCurrencySymbol: '积分',
+      customCurrencyExchangeRate: 7.3,
+    },
+  })
+  render(
+    <ModelCard
+      model={pricingModel({
+        billing_mode: 'tiered_expr',
+        billing_expr: deepseekFlashExpression,
+      })}
+      onClick={vi.fn()}
+    />
+  )
+  expect(screen.getByText('积分 2')).toBeVisible()
+  expect(screen.getByText('积分 8')).toBeVisible()
+  expect(screen.getByText('积分 0.04')).toBeVisible()
+  expect(
+    screen.queryByText('Special billing expression')
+  ).not.toBeInTheDocument()
+  act(() => vi.advanceTimersByTime(1000))
+  expect(screen.getByText('积分 1')).toBeVisible()
+  expect(screen.getByText('积分 4')).toBeVisible()
+  expect(screen.getByText('积分 0.02')).toBeVisible()
+})
+it('uses sanitized HTML on cards and list cells, and clearing it restores automatic prices', () => {
+  const model = pricingModel({
+    billing_mode: 'tiered_expr',
+    billing_expr: 'tier("base", p * 3 + c * 15)',
+    price_display_html:
+      '<style>body{display:none}</style><table><caption>积分价格</caption><tbody><tr><th scope="row">空闲</th><td colspan="2" onclick="alert(1)" style="position:fixed">10 积分</td></tr></tbody></table><script>alert(1)</script><img src=x onerror=alert(1)><iframe src="https://example.com"></iframe>',
+  })
+  const view = render(
+    <>
+      <ModelCard model={model} onClick={vi.fn()} />
+      <ModelPriceCell model={model} />
+      <CachedPriceCell model={model} options={{ tokenUnit: 'M' }} />
+    </>
+  )
+  expect(screen.getAllByRole('table', { name: '积分价格' })).toHaveLength(2)
+  expect(screen.getAllByText('10 积分')).toHaveLength(2)
+  expect(
+    view.container.querySelector(
+      'script, style, img, iframe, [onclick], [onerror], [style]'
+    )
+  ).toBeNull()
+  expect(screen.queryByText('Input')).not.toBeInTheDocument()
+  view.rerender(
+    <ModelCard model={{ ...model, price_display_html: '' }} onClick={vi.fn()} />
+  )
+  expect(screen.getByText('$3')).toBeVisible()
+  expect(screen.queryByText('10 积分')).not.toBeInTheDocument()
 })

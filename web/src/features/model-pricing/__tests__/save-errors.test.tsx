@@ -17,12 +17,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosAdapter } from 'axios'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import { deepseekFlashExpression } from '@/features/pricing/__tests__/fixtures/deepseek-pricing'
 import { api } from '@/lib/http-client'
 import { createAppQueryClient } from '@/lib/query-client'
 import { useAuthStore } from '@/stores/auth-store'
@@ -149,3 +156,87 @@ it.each([200, 400])(
     expect(requests[0]).toContain('p * 3')
   }
 )
+
+it('previews, saves, reloads and clears custom HTML while preserving the billing expression', async () => {
+  useAuthStore
+    .getState()
+    .auth.setUser({ id: 1, username: 'administrator', role: 100 })
+  usePricingPreferencesStore.setState({ currency: 'USD' })
+  const expression = deepseekFlashExpression
+  const values = {
+    'billing_setting.billing_mode': 'tiered_expr',
+    'billing_setting.billing_expr': expression,
+  }
+  const snapshot: ModelPricingConfig = {
+    entries: [
+      {
+        model_name: 'example',
+        version: 'v1',
+        configured: values,
+        effective: values,
+      },
+    ],
+    options: pricingOptions({}),
+    empty_version: 'empty',
+  }
+  const saved: Record<string, unknown>[] = []
+  api.defaults.adapter = async (config) => {
+    let data: unknown
+    if (
+      config.method === 'patch' &&
+      config.url === '/api/option/model_pricing'
+    ) {
+      const change = JSON.parse(config.data).changes[0]
+      saved.push(change.pricing)
+      snapshot.entries[0] = {
+        ...snapshot.entries[0],
+        configured: change.pricing,
+        effective: change.pricing,
+        version: `v${saved.length + 1}`,
+      }
+      data = { success: true }
+    } else if (config.url === '/api/option/model_pricing') {
+      data = { success: true, data: snapshot }
+    } else if (config.url === '/api/status') {
+      data = { success: true, data: {} }
+    } else if (config.url === '/api/pricing') {
+      data = { success: true, data: [], vendors: [] }
+    } else {
+      throw new Error(`Unexpected request ${config.url}`)
+    }
+    return { data, status: 200, statusText: 'OK', headers: {}, config }
+  }
+  client = createAppQueryClient()
+  const dirty = vi.fn()
+  render(
+    <QueryClientProvider client={client}>
+      <ModelPricingPanel modelName='example' onDirtyChange={dirty} />
+    </QueryClientProvider>
+  )
+  const field = await screen.findByRole('textbox', {
+    name: 'Price display (HTML)',
+  })
+  const html =
+    '<table><tr><td onclick="alert(1)">10 积分</td></tr></table><script>alert(1)</script>'
+  fireEvent.change(field, { target: { value: html } })
+  const preview = screen.getByRole('region', { name: 'Price display preview' })
+  expect(within(preview).getByText('10 积分')).toBeVisible()
+  expect(preview.querySelector('script, [onclick]')).toBeNull()
+  await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(true))
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Save model prices' }))
+  await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(false))
+  expect(saved[0]).toMatchObject({
+    'billing_setting.price_display_html': html,
+    'billing_setting.billing_expr': expression,
+  })
+  expect(field).toHaveValue(html)
+  fireEvent.change(field, { target: { value: '' } })
+  await user.click(screen.getByRole('button', { name: 'Save model prices' }))
+  await waitFor(() => expect(saved).toHaveLength(2))
+  expect(saved[1]).not.toHaveProperty('billing_setting.price_display_html')
+  expect(saved[1]['billing_setting.billing_expr']).toBe(expression)
+  expect(
+    screen.queryByRole('region', { name: 'Price display preview' })
+  ).not.toBeInTheDocument()
+})

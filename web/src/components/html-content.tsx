@@ -27,6 +27,7 @@ interface HtmlContentProps {
   content: string
   className?: string
   variant?: HtmlContentVariant
+  sanitizeOptions?: Config
 }
 
 const isolatedContentSandbox =
@@ -120,7 +121,8 @@ function hardenIsolatedHtml(html: string): string {
 
 function sanitizeHtmlContent(
   content: string,
-  variant: HtmlContentVariant
+  variant: HtmlContentVariant,
+  options?: Config
 ): string {
   if (variant === 'isolated') {
     const html = DOMPurify.sanitize(content, isolatedSanitizeOptions)
@@ -128,7 +130,7 @@ function sanitizeHtmlContent(
     return hardenIsolatedHtml(html)
   }
 
-  return DOMPurify.sanitize(content)
+  return DOMPurify.sanitize(content, options)
 }
 
 function syncDarkClass(wrapper: HTMLElement): void {
@@ -186,8 +188,8 @@ function IsolatedHtmlContent(props: {
 export function HtmlContent(props: HtmlContentProps) {
   const variant = props.variant ?? 'inline'
   const html = useMemo(
-    () => sanitizeHtmlContent(props.content, variant),
-    [props.content, variant]
+    () => sanitizeHtmlContent(props.content, variant, props.sanitizeOptions),
+    [props.content, variant, props.sanitizeOptions]
   )
 
   if (variant === 'isolated') {

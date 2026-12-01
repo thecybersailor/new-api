@@ -24,8 +24,11 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
 import { ModelPriceCell } from '@/features/pricing/components/model-price-cell'
+import { PriceDisplayHtml } from '@/features/pricing/components/price-display-html'
 import { isDynamicPricingModel } from '@/features/pricing/lib/dynamic-price'
 import {
   buildPreviewRows,
@@ -57,6 +60,7 @@ export function ModelPricingPanel(props: {
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const { t } = useTranslation()
+  const onDirtyChange = props.onDirtyChange
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
   const currencyPreference = usePricingPreferencesStore(
     (state) => state.currency
@@ -65,6 +69,17 @@ export function ModelPricingPanel(props: {
   const query = useModelPricing([props.modelName], Boolean(props.modelName))
   const save = useSaveModelPricing()
   const [entry, setEntry] = useState<ModelPricingEntry | null>(null)
+  const [displayHtml, setDisplayHtml] = useState('')
+  const [pricingDirty, setPricingDirty] = useState(false)
+  const storedDisplayHtml = String(
+    entry?.configured['billing_setting.price_display_html'] ?? ''
+  )
+  useEffect(() => {
+    setDisplayHtml(storedDisplayHtml)
+  }, [entry, storedDisplayHtml])
+  useEffect(() => {
+    onDirtyChange?.(pricingDirty || displayHtml !== storedDisplayHtml)
+  }, [onDirtyChange, pricingDirty, displayHtml, storedDisplayHtml])
   const [resetOpen, setResetOpen] = useState(false)
   const editor = useRef<ModelPricingEditorPanelHandle>(null)
   const editData = useMemo(() => {
@@ -92,11 +107,15 @@ export function ModelPricingPanel(props: {
     try {
       const draft = reset ? null : await editor.current?.commitDraft()
       if (!reset && !draft) return
+      const pricing = draft ? pricingFromDraft(draft) : {}
+      if (!reset && displayHtml.trim()) {
+        pricing['billing_setting.price_display_html'] = displayHtml
+      }
       await save.mutateAsync([
         {
           model_name: entry.model_name,
           expected_version: entry.version,
-          pricing: draft ? pricingFromDraft(draft) : {},
+          pricing,
           reset,
         },
       ])
@@ -165,7 +184,7 @@ export function ModelPricingPanel(props: {
         editData={editData}
         usageSchema={entry.usage_schema}
         pluginVariants={entry.plugin_variants}
-        onDirtyChange={props.onDirtyChange}
+        onDirtyChange={setPricingDirty}
         onSave={() => persist()}
         isSaving={save.isPending}
         className='rounded-none border-0'
@@ -223,6 +242,38 @@ export function ModelPricingPanel(props: {
                     ))}
                   </dl>
                 )
+              )}
+            </section>
+            <section className='space-y-2 border-b pb-3'>
+              <Label htmlFor='model-price-display-html'>
+                {t('Price display (HTML)')}
+              </Label>
+              <p
+                id='model-price-display-help'
+                className='text-muted-foreground text-xs'
+              >
+                {t(
+                  'Optional display override for model cards, lists and details. Leave blank for automatic prices. Supports tables and formatted text; scripts and styles are removed. Does not change actual billing. Custom amounts do not adjust automatically with time, groups or display units.'
+                )}
+              </p>
+              <Textarea
+                id='model-price-display-html'
+                aria-describedby='model-price-display-help'
+                value={displayHtml}
+                onChange={(event) => setDisplayHtml(event.target.value)}
+                maxLength={16000}
+                rows={5}
+                disabled={save.isPending}
+                className='font-mono text-xs'
+              />
+              {displayHtml.trim() && (
+                <div
+                  role='region'
+                  aria-label={t('Price display preview')}
+                  className='rounded-md border p-3'
+                >
+                  <PriceDisplayHtml content={displayHtml} />
+                </div>
               )}
             </section>
             {save.isError && (
