@@ -23,6 +23,7 @@ const (
 	BillingModeField        = "billing_mode"
 	BillingExprField        = "billing_expr"
 	PluginBillingExprOption = "billing_setting.plugin_billing_expr"
+	PriceDisplayHTMLOption  = "billing_setting.price_display_html"
 	maxTaskExprSmokeTests   = 64
 )
 
@@ -30,12 +31,15 @@ const (
 // DB keys: billing_setting.billing_mode, billing_setting.billing_expr,
 // billing_setting.plugin_billing_expr
 type BillingSetting struct {
+	// Presentation only; never read by billing evaluation.
+	PriceDisplayHTML  map[string]string `json:"price_display_html"`
 	BillingMode       map[string]string `json:"billing_mode"`
 	BillingExpr       map[string]string `json:"billing_expr"`
 	PluginBillingExpr map[string]string `json:"plugin_billing_expr"`
 }
 
 var billingSetting = BillingSetting{
+	PriceDisplayHTML:  make(map[string]string),
 	BillingMode:       make(map[string]string),
 	BillingExpr:       make(map[string]string),
 	PluginBillingExpr: make(map[string]string),
@@ -48,6 +52,10 @@ func init() {
 // ---------------------------------------------------------------------------
 // Read accessors (hot path, must be fast)
 // ---------------------------------------------------------------------------
+
+func GetPriceDisplayHTML(model string) string {
+	return billingSetting.PriceDisplayHTML[model]
+}
 
 func GetBillingMode(model string) string {
 	if mode, ok := billingSetting.BillingMode[model]; ok {

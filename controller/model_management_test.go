@@ -68,7 +68,7 @@ func modelManagementDB(t *testing.T, kind, dsn string) *gorm.DB {
 	for _, value := range restoreRatios {
 		require.NoError(t, value.restore("{}"))
 	}
-	config.UpdateConfigFromMap(config.GlobalConfig.Get("billing_setting"), map[string]string{"billing_mode": "{}", "billing_expr": "{}", "plugin_billing_expr": "{}"})
+	config.UpdateConfigFromMap(config.GlobalConfig.Get("billing_setting"), map[string]string{"billing_mode": "{}", "billing_expr": "{}", "plugin_billing_expr": "{}", "price_display_html": "{}"})
 	var version string
 	query := "SELECT version()"
 	if kind == "sqlite" {
@@ -80,7 +80,7 @@ func modelManagementDB(t *testing.T, kind, dsn string) *gorm.DB {
 		for _, value := range restoreRatios {
 			require.NoError(t, value.restore(value.value))
 		}
-		config.UpdateConfigFromMap(config.GlobalConfig.Get("billing_setting"), map[string]string{"billing_mode": previousConfig["billing_setting.billing_mode"], "billing_expr": previousConfig["billing_setting.billing_expr"], "plugin_billing_expr": previousConfig[billing_setting.PluginBillingExprOption]})
+		config.UpdateConfigFromMap(config.GlobalConfig.Get("billing_setting"), map[string]string{"billing_mode": previousConfig["billing_setting.billing_mode"], "billing_expr": previousConfig["billing_setting.billing_expr"], "plugin_billing_expr": previousConfig[billing_setting.PluginBillingExprOption], "price_display_html": previousConfig[billing_setting.PriceDisplayHTMLOption]})
 		common.OptionMap = previousOptions
 		common.IsMasterNode, common.SQLitePath = previousMaster, previousSQLite
 		common.RedisEnabled, common.MemoryCacheEnabled = previousRedis, previousMemory
@@ -767,6 +767,59 @@ export function parseTaskResult() { return {}; }
 
 			})
 
+			t.Run("price_display_html_persists_without_changing_billing", func(t *testing.T) {
+				const name = "matrix-display"
+				const expr = `tier("base", (p * 2 + cr * 0.04 + c * 8) / 7.3)`
+				const html = `<table><tr><td>高峰：2 积分</td></tr></table>`
+				channel := model.Channel{Name: "Price display", Type: 1, Models: name, Group: "default", Status: common.ChannelStatusEnabled}
+				require.NoError(t, channel.Insert())
+				before, err := model.GetModelPricingSnapshot([]string{name})
+				require.NoError(t, err)
+				change := model.ModelPricingChange{ModelName: name, ExpectedVersion: before.Entries[0].Version,
+					Pricing: model.PricingValues{"billing_setting.billing_mode": "tiered_expr", "billing_setting.billing_expr": expr, billing_setting.PriceDisplayHTMLOption: html}}
+				response := modelManagementRequest(t, UpdateModelPricingConfig, http.MethodPatch, "/api/option/model_pricing", map[string]any{"changes": []model.ModelPricingChange{change}}, nil)
+				require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+				loaded, err := model.GetModelPricingSnapshot([]string{name})
+				require.NoError(t, err)
+				assert.Equal(t, html, loaded.Entries[0].Configured[billing_setting.PriceDisplayHTMLOption])
+				assert.Equal(t, expr, loaded.Entries[0].Effective["billing_setting.billing_expr"])
+				assert.NotEqual(t, before.Entries[0].Version, loaded.Entries[0].Version)
+				var row model.Option
+				require.NoError(t, db.Where(&model.Option{Key: billing_setting.PriceDisplayHTMLOption}).First(&row).Error)
+				var stored map[string]string
+				require.NoError(t, common.UnmarshalJsonStr(row.Value, &stored))
+				assert.Equal(t, html, stored[name])
+				// Restore from the persisted map as startup does, then refresh the public catalog.
+				config.UpdateConfigFromMap(config.GlobalConfig.Get("billing_setting"), map[string]string{"price_display_html": row.Value})
+				model.RefreshPricing()
+				var found bool
+				for _, price := range model.GetPricing() {
+					if price.ModelName == name {
+						found = true
+						assert.Equal(t, html, price.PriceDisplayHTML)
+						assert.Equal(t, expr, price.BillingExpr)
+					}
+				}
+				require.True(t, found)
+				assert.ErrorIs(t, model.UpdateModelPricing([]model.ModelPricingChange{change}), model.ErrModelPricingConflict)
+				change.ExpectedVersion = loaded.Entries[0].Version
+				for _, invalid := range []any{float64(1), strings.Repeat("x", 64001)} {
+					change.Pricing[billing_setting.PriceDisplayHTMLOption] = invalid
+					assert.Error(t, model.UpdateModelPricing([]model.ModelPricingChange{change}))
+					assert.Equal(t, html, billing_setting.GetPriceDisplayHTML(name))
+				}
+				delete(change.Pricing, billing_setting.PriceDisplayHTMLOption)
+				require.NoError(t, model.UpdateModelPricing([]model.ModelPricingChange{change}))
+				assert.Empty(t, billing_setting.GetPriceDisplayHTML(name))
+				actual, ok := billing_setting.GetBillingExpr(name)
+				require.True(t, ok)
+				assert.Equal(t, expr, actual)
+				for _, price := range model.GetPricing() {
+					if price.ModelName == name {
+						assert.Empty(t, price.PriceDisplayHTML)
+					}
+				}
+			})
 			t.Run("pricing_saves_zero_switches_modes_and_rejects_stale_batches", func(t *testing.T) {
 				before, err := model.GetModelPricingSnapshot([]string{"matrix-priced", "matrix-other"})
 				require.NoError(t, err)

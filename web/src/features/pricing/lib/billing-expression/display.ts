@@ -112,7 +112,7 @@ function tokenTier(
     return null
   }
   const prices: TokenTier['prices'] = {}
-  const body = node.args[1]
+  let body = node.args[1]
   if (
     body.kind === 'call' &&
     body.name === 'fixed' &&
@@ -127,7 +127,17 @@ function tokenTier(
       fixedPrice: body.args[0].value,
     }
   }
-  for (const term of flattenBinary(node.args[1], '+')) {
+  // A positive constant divisor converts source-currency prices to USD
+  // without changing the expression's linear per-token billing semantics.
+  let divisor = 1
+  while (body.kind === 'binary' && body.operator === '/') {
+    const value = nonnegativePriceLiteral(body.right)
+    if (value === null || value <= 0) return null
+    divisor *= value
+    if (!Number.isFinite(divisor) || divisor <= 0) return null
+    body = body.left
+  }
+  for (const term of flattenBinary(body, '+')) {
     if (term.kind !== 'binary' || term.operator !== '*') {
       return null
     }
@@ -175,7 +185,9 @@ function tokenTier(
       variable = 'p'
     }
     if (Object.hasOwn(prices, variable)) return null
-    prices[variable] = price
+    const convertedPrice = price / divisor
+    if (!Number.isFinite(convertedPrice)) return null
+    prices[variable] = convertedPrice
   }
   if (Object.keys(prices).length === 0) return null
   return { label: node.args[0].value, conditions, prices }

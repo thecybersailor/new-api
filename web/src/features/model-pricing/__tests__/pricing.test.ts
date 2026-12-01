@@ -235,3 +235,24 @@ it('commits source provider edits while preserving target providers during batch
     'beta::target': '2',
   })
 })
+
+it('preserves custom display HTML through price edits and upstream sync', () => {
+  const options = pricingOptions({
+    ModelRatio: '{"example":1}',
+    'billing_setting.price_display_html': '{"example":"<p>10 积分</p>"}',
+  })
+  const edited = applyPricingDraft(options, {
+    name: 'example',
+    billingMode: 'per-token',
+    ratio: '2',
+  })
+  const synced = applyPriceSyncSelections(options, {
+    example: { model_ratio: 3 },
+  })
+  expect(edited['billing_setting.price_display_html']).toBe(
+    options['billing_setting.price_display_html']
+  )
+  expect(synced['billing_setting.price_display_html']).toBe(
+    options['billing_setting.price_display_html']
+  )
+})

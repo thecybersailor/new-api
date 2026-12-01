@@ -43,6 +43,7 @@ import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, PriceType, TokenUnit } from '../types'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelPerfBadge, type ModelPerfBadgeData } from './model-perf-badge'
+import { PriceDisplayHtml } from './price-display-html'
 
 export interface ModelCardProps {
   model: PricingModel
@@ -107,7 +108,9 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     [props.model, dynamicPriceOptions, currency]
   )
   let priceSummary: ReactNode
-  if (dynamicSummary) {
+  if (props.model.price_display_html?.trim()) {
+    priceSummary = <PriceDisplayHtml content={props.model.price_display_html} />
+  } else if (dynamicSummary) {
     if (dynamicSummary.isSpecialExpression) {
       priceSummary = (
         <div className='col-span-full min-w-0'>
@@ -122,7 +125,12 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     } else if (dynamicSummary.primaryEntries.length > 0) {
       priceSummary = (
         <>
-          {dynamicSummary.primaryEntries
+          {[
+            ...dynamicSummary.primaryEntries,
+            ...dynamicSummary.secondaryEntries.filter(
+              (entry) => entry.field === 'cacheReadPrice'
+            ),
+          ]
             .slice(0, dynamicSummary.providerCount ? 2 : undefined)
             .map((entry) => {
               const unitLabelKey = getDynamicPriceUnitLabelKey(entry)

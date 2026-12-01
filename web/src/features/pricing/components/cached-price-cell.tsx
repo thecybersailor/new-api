@@ -75,6 +75,8 @@ export function CachedPriceCell(props: {
     ]
   )
 
+  if (model.price_display_html?.trim()) return <span>—</span>
+
   if (dynamicSummary) {
     if (dynamicSummary.isSpecialExpression) {
       return (

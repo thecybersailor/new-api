@@ -59,6 +59,8 @@ export type PricingModel = {
   billing_plugin_variants?: BillingPluginVariant[]
   id: number
   model_name: string
+  /** Administrator-authored presentation only; never used to calculate charges. */
+  price_display_html?: string
   description?: string
   icon?: string
   vendor_id?: number

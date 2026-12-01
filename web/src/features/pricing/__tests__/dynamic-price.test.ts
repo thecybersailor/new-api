@@ -33,6 +33,10 @@ import {
 } from '../lib/dynamic-price'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import type { PricingModel } from '../types'
+import {
+  deepseekFlashExpression,
+  deepseekProExpression,
+} from './fixtures/deepseek-pricing'
 
 function pricingModel(overrides: Partial<PricingModel>): PricingModel {
   return {
@@ -796,4 +800,55 @@ describe('shared plugin price summaries', () => {
       formatted: '$3',
     })
   })
+})
+
+describe('currency-converted DeepSeek prices', () => {
+  test.each([
+    ['2026-12-01T08:59:00+08:00', 'off_peak'],
+    ['2026-12-01T09:00:00+08:00', 'peak'],
+    ['2026-12-01T12:00:00+08:00', 'off_peak'],
+    ['2026-12-01T14:00:00+08:00', 'peak'],
+    ['2026-12-01T18:00:00+08:00', 'off_peak'],
+    ['2026-12-05T10:00:00+08:00', 'off_peak'],
+    ['2026-10-01T10:00:00+08:00', 'off_peak'],
+  ])(
+    'selects the configured tier at %s and retains both detail rows',
+    (now, label) => {
+      for (const [expression, prices] of [
+        [deepseekFlashExpression, [2, 8, 0.04]],
+        [deepseekProExpression, [9, 27, 0.3]],
+      ] as const) {
+        const summary = getDynamicPricingSummary(
+          pricingModel({
+            billing_mode: 'tiered_expr',
+            billing_expr: expression,
+          }),
+          { tokenUnit: 'M', now: new Date(now) }
+        )
+        expect(summary?.isSpecialExpression).toBe(false)
+        expect(summary?.isTimePricing).toBe(true)
+        expect(summary?.tier?.label).toBe(label)
+        expect(summary?.tiers.map((tier) => tier.label)).toEqual([
+          'peak',
+          'off_peak',
+        ])
+        const expected =
+          label === 'peak' ? prices : prices.map((value) => value / 2)
+        const fields = ['inputPrice', 'outputPrice', 'cacheReadPrice']
+        fields.forEach((field, index) => {
+          expect(
+            summary?.entries.find((entry) => entry.field === field)?.value
+          ).toBeCloseTo(expected[index] / 7.3, 10)
+        })
+      }
+    }
+  )
+  test.each(['0', '-7.3', 'p', '1e-320'])(
+    'does not invent prices for an invalid or variable divisor %s',
+    (divisor) => {
+      expect(
+        parseTiersFromExpr(`tier("base", (p * 2 + c * 8) / ${divisor})`)
+      ).toEqual([])
+    }
+  )
 })
