@@ -351,6 +351,7 @@ export function CommonLogsFilterBar<TData>(
         aria-label={t('Group')}
         emptyText={t('No group found.')}
         placeholder={t('Group')}
+        dropdownClassName={sensitiveInputClass}
         className='h-8 min-w-0 text-sm leading-5'
         value={filters.group || ''}
         onValueChange={(value) => handleChange('group', value ?? '')}
